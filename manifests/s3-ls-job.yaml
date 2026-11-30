@@ -1,0 +1,22 @@
+# Lists the backup bucket: kubectl -n hello apply -f manifests/s3-ls-job.yaml && kubectl -n hello logs -f job/s3-ls
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: s3-ls
+spec:
+  ttlSecondsAfterFinished: 300
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: aws
+          image: amazon/aws-cli:2.42.6
+          args: ["--endpoint-url", "http://s3-storage:9000", "s3", "ls", "--recursive", "--human-readable", "--summarize", "s3://backups/"]
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom: { secretKeyRef: { name: s3-creds, key: ACCESS_KEY_ID } }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: s3-creds, key: ACCESS_SECRET_KEY } }
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1

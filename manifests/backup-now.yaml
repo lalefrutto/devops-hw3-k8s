@@ -1,0 +1,11 @@
+# On-demand base backup: kubectl -n hello create -f manifests/backup-now.yaml
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  generateName: hello-db-manual-
+spec:
+  cluster:
+    name: hello-db
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
