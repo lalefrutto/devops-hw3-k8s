@@ -58,6 +58,12 @@ spec:
             # reads go to the replicas through the <cluster>-ro service
             - name: DATABASE_RO_URL
               value: "postgresql://$(DB_USER):$(DB_PASSWORD)@{{ .Values.postgres.clusterName }}-ro:5432/{{ .Values.postgres.database }}"
+          # the app opens its port only after the schema is created, which waits for the DB primary;
+          # until the startup probe passes, liveness/readiness are not checked (no restarts during start)
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 40
           livenessProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 10

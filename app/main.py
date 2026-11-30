@@ -7,6 +7,7 @@ served the request and which Postgres instance answered the read.
 
 import os
 import socket
+import time
 from contextlib import asynccontextmanager
 from html import escape
 
@@ -31,7 +32,20 @@ def connect(url: str) -> psycopg.Connection:
     return psycopg.connect(url, connect_timeout=3, autocommit=True)
 
 
-def init_db() -> None:
+def init_db(attempts: int = 30, delay: float = 2.0) -> None:
+    """Creates the table; waits for the primary instead of crashing while the DB cluster is still starting."""
+    for attempt in range(1, attempts + 1):
+        try:
+            _create_schema()
+            return
+        except psycopg.OperationalError as e:
+            if attempt == attempts:
+                raise
+            print(f"database not ready ({attempt}/{attempts}): {str(e).splitlines()[0]}", flush=True)
+            time.sleep(delay)
+
+
+def _create_schema() -> None:
     with connect(rw_url()) as conn:
         conn.execute(
             "CREATE TABLE IF NOT EXISTS visits ("
