@@ -1,0 +1,23 @@
+image:
+  repository: rustfs/rustfs
+  tag: "1.0.7"
+
+# Bucket created after install by a hook Job
+bucket: backups
+
+# Secret with S3 credentials (keys ACCESS_KEY_ID / ACCESS_SECRET_KEY), read by CNPG.
+# The secret key is generated once and kept on upgrades.
+credentials:
+  secretName: s3-creds
+  accessKey: backup-user
+
+persistence:
+  size: 5Gi
+  storageClass: "" # cluster default (k3s: local-path)
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

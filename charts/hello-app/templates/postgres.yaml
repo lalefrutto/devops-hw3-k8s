@@ -1,0 +1,109 @@
+{{- $pg := .Values.postgres -}}
+{{- $b := .Values.backup -}}
+# PostgreSQL cluster managed by the CloudNativePG operator:
+# instance 1 = primary, the rest = streaming replicas; the operator handles failover.
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ $pg.clusterName }}
+  labels:
+    {{- include "hello.labels" . | nindent 4 }}
+spec:
+  instances: {{ $pg.instances }}
+  storage:
+    size: {{ $pg.storage.size }}
+    {{- with $pg.storage.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  bootstrap:
+    initdb:
+      database: {{ $pg.database }}
+      owner: {{ $pg.owner }}
+  # one instance per node, so a node failure does not take primary and replica together
+  affinity:
+    enablePodAntiAffinity: true
+    topologyKey: kubernetes.io/hostname
+    podAntiAffinityType: preferred
+  resources:
+    {{- toYaml $pg.resources | nindent 4 }}
+  {{- if $b.enabled }}
+  # continuous WAL archiving + base backups through the Barman Cloud plugin
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: {{ $b.objectStoreName }}
+  {{- end }}
+{{- if $b.enabled }}
+---
+# Where backups go (S3 bucket) and how long they are kept
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: {{ $b.objectStoreName }}
+  labels:
+    {{- include "hello.labels" . | nindent 4 }}
+spec:
+  retentionPolicy: {{ $b.retentionPolicy | quote }}
+  configuration:
+    destinationPath: {{ $b.destinationPath }}
+    endpointURL: {{ $b.endpointURL }}
+    s3Credentials:
+      accessKeyId:
+        name: {{ $b.credentialsSecret }}
+        key: ACCESS_KEY_ID
+      secretAccessKey:
+        name: {{ $b.credentialsSecret }}
+        key: ACCESS_SECRET_KEY
+    wal:
+      compression: gzip
+    data:
+      compression: gzip
+---
+# Base backup on schedule (+ one right after creation)
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: {{ $pg.clusterName }}-scheduled
+  labels:
+    {{- include "hello.labels" . | nindent 4 }}
+spec:
+  schedule: {{ $b.schedule | quote }}
+  immediate: true
+  backupOwnerReference: self
+  cluster:
+    name: {{ $pg.clusterName }}
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io
+{{- end }}
+{{- if .Values.restore.enabled }}
+---
+# Restore demo: a NEW cluster bootstrapped from the base backup + WAL of the main cluster
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: {{ .Values.restore.clusterName }}
+  labels:
+    {{- include "hello.labels" . | nindent 4 }}
+spec:
+  instances: 1
+  storage:
+    size: {{ $pg.storage.size }}
+  resources:
+    {{- toYaml $pg.resources | nindent 4 }}
+  bootstrap:
+    recovery:
+      source: origin
+      {{- with .Values.restore.targetTime }}
+      recoveryTarget:
+        targetTime: {{ . | quote }}
+      {{- end }}
+  externalClusters:
+    - name: origin
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: {{ $b.objectStoreName }}
+          serverName: {{ $pg.clusterName }}
+{{- end }}

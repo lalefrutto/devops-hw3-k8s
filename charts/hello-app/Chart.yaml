@@ -1,0 +1,6 @@
+apiVersion: v2
+name: hello-app
+description: FastAPI app (several replicas) + CloudNativePG cluster (primary + replicas) with scheduled backups to S3
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

@@ -1,0 +1,35 @@
+# Creates the backup bucket once the storage is up (idempotent).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-create-bucket
+  labels:
+    {{- include "s3.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: aws-cli
+          image: amazon/aws-cli:2.42.6
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.credentials.secretName }}, key: ACCESS_KEY_ID }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.credentials.secretName }}, key: ACCESS_SECRET_KEY }
+            - name: AWS_DEFAULT_REGION
+              value: us-east-1
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -e
+              S3="aws --endpoint-url http://{{ .Release.Name }}:9000 s3"
+              until $S3 ls >/dev/null 2>&1; do echo "waiting for S3..."; sleep 3; done
+              $S3 ls "s3://{{ .Values.bucket }}" >/dev/null 2>&1 || $S3 mb "s3://{{ .Values.bucket }}"
+              $S3 ls

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: s3-storage
+description: S3-compatible object storage (RustFS) for CloudNativePG backups
+type: application
+version: 0.1.0
+appVersion: "1.0.7"

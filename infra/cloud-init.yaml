@@ -1,0 +1,20 @@
+#cloud-config
+# The DNS server handed out by the Hyper-V NAT on this host answers unreliably,
+# so the nodes use public resolvers from the first boot.
+write_files:
+  - path: /etc/netplan/60-public-dns.yaml
+    permissions: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          eth0:
+            dhcp4-overrides:
+              use-dns: false
+            nameservers:
+              addresses: [8.8.8.8, 8.8.4.4]
+package_update: true
+packages:
+  - nfs-common
+runcmd:
+  - netplan apply

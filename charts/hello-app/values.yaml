@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------- application
+image:
+  repository: ghcr.io/lalefrutto/devops-hw3-k8s
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicaCount: 3 # several instances of the app
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  minAvailable: 2 # node drain / rolling restarts keep at least 2 pods serving
+
+ingress:
+  enabled: true
+  className: traefik # bundled with k3s
+  host: hello.local # set at install: hello.<node-ip>.sslip.io
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# ---------------------------------------------------------------- PostgreSQL (CloudNativePG)
+postgres:
+  clusterName: hello-db
+  instances: 3 # 1 primary + 2 streaming replicas
+  storage:
+    size: 2Gi
+    storageClass: "" # cluster default (k3s: local-path)
+  database: app
+  owner: app
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+
+# ---------------------------------------------------------------- backups (Barman Cloud plugin -> S3)
+backup:
+  enabled: true
+  objectStoreName: hello-db-store
+  destinationPath: s3://backups/
+  endpointURL: http://s3-storage:9000
+  credentialsSecret: s3-creds # keys ACCESS_KEY_ID / ACCESS_SECRET_KEY (created by the s3-storage chart)
+  retentionPolicy: "7d"
+  # CNPG cron format has seconds: sec min hour dom month dow -> every hour at :00
+  schedule: "0 0 * * * *"
+
+# Demo of restore: a separate cluster bootstrapped from the backups of `postgres.clusterName`
+restore:
+  enabled: false
+  clusterName: hello-db-restored
+  # optional point-in-time recovery, e.g. "2026-11-30 12:00:00+03"
+  targetTime: ""
