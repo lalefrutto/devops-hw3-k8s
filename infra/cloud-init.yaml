@@ -1,7 +1,13 @@
 #cloud-config
-# The DNS server handed out by the Hyper-V NAT on this host answers unreliably,
-# so the nodes use public resolvers from the first boot.
+# Plain UDP DNS from the VMs is lossy on this host (Hyper-V NAT + a VPN client on Windows):
+# lookups randomly time out and image pulls fail with "lookup registry-1.docker.io: Try again".
+# systemd-resolved therefore talks to public resolvers over DNS-over-TLS (TCP 853) only.
 write_files:
+  - path: /etc/systemd/resolved.conf.d/dns-over-tls.conf
+    content: |
+      [Resolve]
+      DNS=1.1.1.1#cloudflare-dns.com 8.8.8.8#dns.google
+      DNSOverTLS=yes
   - path: /etc/netplan/60-public-dns.yaml
     permissions: "0600"
     content: |
@@ -13,8 +19,6 @@ write_files:
               use-dns: false
             nameservers:
               addresses: [8.8.8.8, 8.8.4.4]
-package_update: true
-packages:
-  - nfs-common
 runcmd:
+  - systemctl restart systemd-resolved
   - netplan apply
